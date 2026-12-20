@@ -11,7 +11,7 @@ library;
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart' show DragStartBehavior;
+import 'package:flutter/gestures.dart' show DragStartBehavior, HorizontalDragGestureRecognizer;
 import 'package:flutter/rendering.dart';
 
 import 'basic.dart';
@@ -713,6 +713,7 @@ class PageView extends StatefulWidget {
     this.hitTestBehavior = HitTestBehavior.opaque,
     this.scrollBehavior,
     this.padEnds = true,
+    this.horizontalDragGestureRecognizer = HorizontalDragGestureRecognizer.new,
   }) : assert(
          scrollCacheExtent == null || (scrollCacheExtent.value > 0.0) == allowImplicitScrolling,
          'scrollCacheExtent and allowImplicitScrolling must be consistent: '
@@ -767,6 +768,7 @@ class PageView extends StatefulWidget {
     this.hitTestBehavior = HitTestBehavior.opaque,
     this.scrollBehavior,
     this.padEnds = true,
+    this.horizontalDragGestureRecognizer = HorizontalDragGestureRecognizer.new,
   }) : assert(
          scrollCacheExtent == null || (scrollCacheExtent.value > 0.0) == allowImplicitScrolling,
          'scrollCacheExtent and allowImplicitScrolling must be consistent: '
@@ -809,6 +811,7 @@ class PageView extends StatefulWidget {
     this.hitTestBehavior = HitTestBehavior.opaque,
     this.scrollBehavior,
     this.padEnds = true,
+    this.horizontalDragGestureRecognizer = HorizontalDragGestureRecognizer.new,
   }) : assert(
          scrollCacheExtent == null || (scrollCacheExtent.value > 0.0) == allowImplicitScrolling,
          'scrollCacheExtent and allowImplicitScrolling must be consistent: '
@@ -817,6 +820,8 @@ class PageView extends StatefulWidget {
        ),
        scrollCacheExtent =
            scrollCacheExtent ?? ScrollCacheExtent.viewport(allowImplicitScrolling ? 1.0 : 0.0);
+
+  final ValueGetter<HorizontalDragGestureRecognizer> horizontalDragGestureRecognizer;
 
   /// {@template flutter.widgets.PageView.allowImplicitScrolling}
   /// Controls whether the widget's pages will respond to
@@ -1037,6 +1042,7 @@ class _PageViewState extends State<PageView> {
         physics: physics,
         restorationId: widget.restorationId,
         hitTestBehavior: widget.hitTestBehavior,
+        horizontalDragGestureRecognizer: widget.horizontalDragGestureRecognizer,
         scrollBehavior:
             widget.scrollBehavior ?? ScrollConfiguration.of(context).copyWith(scrollbars: false),
         viewportBuilder: (BuildContext context, ViewportOffset position) {

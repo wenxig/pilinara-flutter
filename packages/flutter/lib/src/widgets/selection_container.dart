@@ -270,6 +270,8 @@ class SelectionRegistrarScope extends InheritedWidget {
 /// This delegate needs to implement [SelectionRegistrar] to register
 /// [Selectable]s in the [SelectionContainer] subtree.
 abstract class SelectionContainerDelegate implements SelectionHandler, SelectionRegistrar {
+  Object? get separator => null;
+
   BuildContext? _selectionContainerContext;
 
   /// Gets the paint transform from the [Selectable] child to

@@ -399,6 +399,31 @@ class TextSpan extends InlineSpan implements HitTestTarget, MouseTrackerAnnotati
   }
 
   @override
+  void computeToPlainTextV2(
+    StringBuffer buffer,
+    Map<int, String> map, {
+    bool includeSemanticsLabels = true,
+    bool includePlaceholders = true,
+  }) {
+    assert(debugAssertIsValid());
+    if (semanticsLabel != null && includeSemanticsLabels) {
+      buffer.write(semanticsLabel);
+    } else if (text != null) {
+      buffer.write(text);
+    }
+    if (children != null) {
+      for (final InlineSpan child in children!) {
+        child.computeToPlainTextV2(
+          buffer,
+          map,
+          includeSemanticsLabels: includeSemanticsLabels,
+          includePlaceholders: includePlaceholders,
+        );
+      }
+    }
+  }
+
+  @override
   void computeSemanticsInformation(
     List<InlineSpanSemanticsInformation> collector, {
     ui.Locale? inheritedLocale,

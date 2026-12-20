@@ -1738,6 +1738,8 @@ abstract class ModalRoute<T> extends TransitionRoute<T> with LocalHistoryRoute<T
   /// {@endtemplate}
   bool get barrierDismissible;
 
+  bool get isMenu => false;
+
   /// Whether the semantics of the modal barrier are included in the
   /// semantics tree.
   ///
@@ -2314,6 +2316,7 @@ abstract class ModalRoute<T> extends TransitionRoute<T> with LocalHistoryRoute<T
             barrierDismissible, // changedInternalState is called if barrierDismissible updates
         semanticsLabel: barrierLabel, // changedInternalState is called if barrierLabel updates
         barrierSemanticsDismissible: semanticsDismissible,
+        isMenu: isMenu,
       );
     } else {
       barrier = ModalBarrier(
@@ -2321,6 +2324,7 @@ abstract class ModalRoute<T> extends TransitionRoute<T> with LocalHistoryRoute<T
             barrierDismissible, // changedInternalState is called if barrierDismissible updates
         semanticsLabel: barrierLabel, // changedInternalState is called if barrierLabel updates
         barrierSemanticsDismissible: semanticsDismissible,
+        isMenu: isMenu,
       );
     }
 

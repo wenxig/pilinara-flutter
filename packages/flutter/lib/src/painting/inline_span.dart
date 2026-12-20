@@ -315,6 +315,21 @@ abstract class InlineSpan extends DiagnosticableTree {
     return buffer.toString();
   }
 
+  (String, Map<int, String>) toPlainTextV2({
+    bool includeSemanticsLabels = true,
+    bool includePlaceholders = true,
+  }) {
+    final buffer = StringBuffer();
+    final map = <int, String>{};
+    computeToPlainTextV2(
+      buffer,
+      map,
+      includeSemanticsLabels: includeSemanticsLabels,
+      includePlaceholders: includePlaceholders,
+    );
+    return (buffer.toString(), map);
+  }
+
   /// Flattens the [InlineSpan] tree to a list of
   /// [InlineSpanSemanticsInformation] objects.
   ///
@@ -354,6 +369,14 @@ abstract class InlineSpan extends DiagnosticableTree {
   @protected
   void computeToPlainText(
     StringBuffer buffer, {
+    bool includeSemanticsLabels = true,
+    bool includePlaceholders = true,
+  });
+
+  @protected
+  void computeToPlainTextV2(
+    StringBuffer buffer,
+    Map<int, String> map, {
     bool includeSemanticsLabels = true,
     bool includePlaceholders = true,
   });

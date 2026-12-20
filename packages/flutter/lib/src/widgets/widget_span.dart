@@ -78,7 +78,7 @@ class WidgetSpan extends PlaceholderSpan {
   ///
   /// A [TextStyle] may be provided with the [style] property, but only the
   /// decoration, foreground, background, and spacing options will be used.
-  const WidgetSpan({required this.child, super.alignment, super.baseline, super.style})
+  const WidgetSpan({required this.child, super.alignment, super.baseline, super.style, super.rawText})
     : assert(
         baseline != null ||
             !(identical(alignment, ui.PlaceholderAlignment.aboveBaseline) ||

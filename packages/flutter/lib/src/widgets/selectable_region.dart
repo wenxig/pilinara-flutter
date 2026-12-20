@@ -29,8 +29,10 @@ import 'framework.dart';
 import 'gesture_detector.dart';
 import 'magnifier.dart';
 import 'media_query.dart';
+import 'notification_listener.dart';
 import 'overlay.dart';
 import 'platform_selectable_region_context_menu.dart';
+import 'scroll_notification.dart';
 import 'selection_container.dart';
 import 'tap_region.dart';
 import 'text_editing_intents.dart';
@@ -406,9 +408,11 @@ class SelectableRegionState extends State<SelectableRegion>
   final LayerLink _startHandleLayerLink = LayerLink();
   final LayerLink _endHandleLayerLink = LayerLink();
   final LayerLink _toolbarLayerLink = LayerLink();
-  final StaticSelectionContainerDelegate _selectionDelegate = StaticSelectionContainerDelegate();
+  final StaticSelectionContainerDelegate _selectionDelegate = StaticSelectionContainerDelegate(separator: '\n');
+  StaticSelectionContainerDelegate get selectionDelegate => _selectionDelegate;
   // there should only ever be one selectable, which is the SelectionContainer.
   Selectable? _selectable;
+  Selectable? get selectable => _selectable;
 
   bool get _hasSelectionOverlayGeometry =>
       _selectionDelegate.value.startSelectionPoint != null ||
@@ -457,7 +461,7 @@ class SelectableRegionState extends State<SelectableRegion>
   void initState() {
     super.initState();
     _focusNode.addListener(_handleFocusChanged);
-    _initMouseGestureRecognizer();
+    // _initMouseGestureRecognizer();
     _initTouchGestureRecognizer();
     // Right clicks.
     _gestureRecognizers[TapGestureRecognizer] =
@@ -611,48 +615,32 @@ class SelectableRegionState extends State<SelectableRegion>
   //
   // This method should be used in all instances when details.consecutiveTapCount
   // would be used.
-  int _getEffectiveConsecutiveTapCount(int rawCount) {
-    var maxConsecutiveTap = 3;
+  static int _getEffectiveConsecutiveTapCount(int rawCount) {
     switch (defaultTargetPlatform) {
       case TargetPlatform.android:
       case TargetPlatform.fuchsia:
-        if (_lastPointerDeviceKind != null && _lastPointerDeviceKind != PointerDeviceKind.mouse) {
-          // When the pointer device kind is not precise like a mouse, native
-          // Android resets the tap count at 2. For example, this is so the
-          // selection can collapse on the third tap.
-          maxConsecutiveTap = 2;
-        }
-        // From observation, these platforms reset their tap count to 0 when
-        // the number of consecutive taps exceeds the max consecutive tap supported.
-        // For example on native Android, when going past a triple click,
-        // on the fourth click the selection is moved to the precise click
-        // position, on the fifth click the word at the position is selected, and
-        // on the sixth click the paragraph at the position is selected.
-        return rawCount <= maxConsecutiveTap
-            ? rawCount
-            : (rawCount % maxConsecutiveTap == 0
-                  ? maxConsecutiveTap
-                  : rawCount % maxConsecutiveTap);
       case TargetPlatform.linux:
-        // From observation, these platforms reset their tap count to 0 when
-        // the number of consecutive taps exceeds the max consecutive tap supported.
-        // For example on Debian Linux with GTK, when going past a triple click,
-        // on the fourth click the selection is moved to the precise click
-        // position, on the fifth click the word at the position is selected, and
-        // on the sixth click the paragraph at the position is selected.
-        return rawCount <= maxConsecutiveTap
-            ? rawCount
-            : (rawCount % maxConsecutiveTap == 0
-                  ? maxConsecutiveTap
-                  : rawCount % maxConsecutiveTap);
+        // From observation, these platform's reset their tap count to 0 when
+        // the number of consecutive taps exceeds 3. For example on Debian Linux
+        // with GTK, when going past a triple click, on the fourth click the
+        // selection is moved to the precise click position, on the fifth click
+        // the word at the position is selected, and on the sixth click the
+        // paragraph at the position is selected.
+        return rawCount <= 3 ? rawCount : (rawCount % 3 == 0 ? 3 : rawCount % 3);
       case TargetPlatform.iOS:
       case TargetPlatform.macOS:
+        // From observation, these platform's either hold their tap count at 3.
+        // For example on macOS, when going past a triple click, the selection
+        // should be retained at the paragraph that was first selected on triple
+        // click.
+        return min(rawCount, 3);
       case TargetPlatform.windows:
-        // From observation, these platforms hold their tap count at the max
-        // consecutive tap supported. For example on macOS, when going past a triple
-        // click, the selection should be retained at the paragraph that was first
-        // selected on triple click.
-        return min(rawCount, maxConsecutiveTap);
+        // From observation, this platform's consecutive tap actions alternate
+        // between double click and triple click actions. For example, after a
+        // triple click has selected a paragraph, on the next click the word at
+        // the clicked position will be selected, and on the next click the
+        // paragraph at the position is selected.
+        return rawCount < 2 ? rawCount : 2 + rawCount % 2;
     }
   }
 
@@ -694,12 +682,7 @@ class SelectableRegionState extends State<SelectableRegion>
     // ancestor Scrollable gestures in common scenarios like a vertically scrolling list view.
     _gestureRecognizers[TapAndHorizontalDragGestureRecognizer] =
         GestureRecognizerFactoryWithHandlers<TapAndHorizontalDragGestureRecognizer>(
-          () => TapAndHorizontalDragGestureRecognizer(
-            debugOwner: this,
-            supportedDevices: PointerDeviceKind.values.where((PointerDeviceKind device) {
-              return device != PointerDeviceKind.mouse;
-            }).toSet(),
-          ),
+          () => TapAndHorizontalDragGestureRecognizer(debugOwner: this),
           (TapAndHorizontalDragGestureRecognizer instance) {
             instance
               // iOS does not provide a device specific touch slop
@@ -794,22 +777,8 @@ class SelectableRegionState extends State<SelectableRegion>
             _selectionStatusNotifier.value = SelectableRegionSelectionStatus.changing;
         }
       case 3:
-        switch (defaultTargetPlatform) {
-          case TargetPlatform.android:
-          case TargetPlatform.fuchsia:
-          case TargetPlatform.iOS:
-            if (details.kind != null && _isPrecisePointerDevice(details.kind!)) {
-              // Triple tap on static text is only supported on mobile
-              // platforms using a precise pointer device.
-              _selectParagraphAt(offset: details.globalPosition);
-              _selectionStatusNotifier.value = SelectableRegionSelectionStatus.changing;
-            }
-          case TargetPlatform.macOS:
-          case TargetPlatform.linux:
-          case TargetPlatform.windows:
-            _selectParagraphAt(offset: details.globalPosition);
-            _selectionStatusNotifier.value = SelectableRegionSelectionStatus.changing;
-        }
+        _selectParagraphAt(offset: details.globalPosition);
+        _selectionStatusNotifier.value = SelectableRegionSelectionStatus.changing;
     }
     _updateSelectedContentIfNeeded();
   }
@@ -1061,10 +1030,10 @@ class SelectableRegionState extends State<SelectableRegion>
       case TargetPlatform.windows:
         // If _lastSecondaryTapDownPosition is within the current selection then
         // keep the current selection, if not then collapse it.
-        final bool lastSecondaryTapDownPositionWasOnActiveSelection = _positionIsOnActiveSelection(
-          globalPosition: details.globalPosition,
-        );
-        if (lastSecondaryTapDownPositionWasOnActiveSelection) {
+        // final bool lastSecondaryTapDownPositionWasOnActiveSelection = _positionIsOnActiveSelection(
+        //   globalPosition: details.globalPosition,
+        // );
+        if (_selectionDelegate.value.selectionRects.isNotEmpty) {
           // Restore _lastSecondaryTapDownPosition since it may be cleared if a user
           // accesses contextMenuAnchors.
           _lastSecondaryTapDownPosition = details.globalPosition;
@@ -1117,7 +1086,7 @@ class SelectableRegionState extends State<SelectableRegion>
   /// If the selectable subtree returns a [SelectionResult.pending], this method
   /// continues to send [SelectionEdgeUpdateEvent]s every frame until the result
   /// is not pending or users end their gestures.
-  void _triggerSelectionEndEdgeUpdate({TextGranularity? textGranularity}) {
+  void _triggerSelectionEndEdgeUpdate({TextGranularity? textGranularity, bool fromDrag = false}) {
     // This method can be called when the drag is not in progress. This can
     // happen if the child scrollable returns SelectionResult.pending, and
     // the selection area scheduled a selection update for the next frame, but
@@ -1129,6 +1098,7 @@ class SelectableRegionState extends State<SelectableRegion>
           SelectionEdgeUpdateEvent.forEnd(
             globalPosition: _selectionEndPosition!,
             granularity: textGranularity,
+            fromDrag: fromDrag,
           ),
         ) ==
         SelectionResult.pending) {
@@ -1171,7 +1141,7 @@ class SelectableRegionState extends State<SelectableRegion>
   /// If the selectable subtree returns a [SelectionResult.pending], this method
   /// continues to send [SelectionEdgeUpdateEvent]s every frame until the result
   /// is not pending or users end their gestures.
-  void _triggerSelectionStartEdgeUpdate({TextGranularity? textGranularity}) {
+  void _triggerSelectionStartEdgeUpdate({TextGranularity? textGranularity, bool fromDrag = false}) {
     // This method can be called when the drag is not in progress. This can
     // happen if the child scrollable returns SelectionResult.pending, and
     // the selection area scheduled a selection update for the next frame, but
@@ -1183,6 +1153,7 @@ class SelectableRegionState extends State<SelectableRegion>
           SelectionEdgeUpdateEvent.forStart(
             globalPosition: _selectionStartPosition!,
             granularity: textGranularity,
+            fromDrag: fromDrag,
           ),
         ) ==
         SelectionResult.pending) {
@@ -1228,7 +1199,7 @@ class SelectableRegionState extends State<SelectableRegion>
     _selectionStartPosition =
         _selectionStartHandleDragPosition -
         Offset(0, _selectionDelegate.value.startSelectionPoint!.lineHeight / 2);
-    _triggerSelectionStartEdgeUpdate();
+    _triggerSelectionStartEdgeUpdate(fromDrag: true);
 
     _selectionOverlay!.updateMagnifier(
       _buildInfoForMagnifier(details.globalPosition, _selectionDelegate.value.startSelectionPoint!),
@@ -1256,7 +1227,7 @@ class SelectableRegionState extends State<SelectableRegion>
     _selectionEndPosition =
         _selectionEndHandleDragPosition -
         Offset(0, _selectionDelegate.value.endSelectionPoint!.lineHeight / 2);
-    _triggerSelectionEndEdgeUpdate();
+    _triggerSelectionEndEdgeUpdate(fromDrag: true);
 
     _selectionOverlay!.updateMagnifier(
       _buildInfoForMagnifier(details.globalPosition, _selectionDelegate.value.endSelectionPoint!),
@@ -1787,12 +1758,12 @@ class SelectableRegionState extends State<SelectableRegion>
 
   /// The line height at the start of the current selection.
   double get startGlyphHeight {
-    return _selectionDelegate.value.startSelectionPoint!.lineHeight;
+    return _selectionDelegate.value.startSelectionPoint?.lineHeight ?? 0;
   }
 
   /// The line height at the end of the current selection.
   double get endGlyphHeight {
-    return _selectionDelegate.value.endSelectionPoint!.lineHeight;
+    return _selectionDelegate.value.endSelectionPoint?.lineHeight ?? 0;
   }
 
   /// Returns the local coordinates of the endpoints of the current selection.
@@ -1970,7 +1941,7 @@ class SelectableRegionState extends State<SelectableRegion>
     if (_webContextMenuEnabled) {
       result = PlatformSelectableRegionContextMenu(child: result);
     }
-    return TapRegion(
+    final tapRegion = TapRegion(
       groupId: SelectableRegion,
       onTapOutside: (PointerDownEvent event) {
         // To match the native web behavior, this selectable region is
@@ -1981,6 +1952,8 @@ class SelectableRegionState extends State<SelectableRegion>
         // the region on non-web platforms.
         if (kIsWeb) {
           _focusNode.unfocus();
+        } else {
+          clearSelection();
         }
       },
       child: CompositedTransformTarget(
@@ -1999,6 +1972,22 @@ class SelectableRegionState extends State<SelectableRegion>
           ),
         ),
       ),
+    );
+    return NotificationListener<ScrollEndNotification>(
+      onNotification: (notification) {
+        _selectionDelegate.layoutDidChange();
+        _updateSelectedContentIfNeeded();
+        final SelectedContent? lastSelection = _lastSelectedContent;
+        if (lastSelection != null && lastSelection.plainText.isNotEmpty) {
+          _showHandles();
+          final SelectionOverlay? selectionOverlay = _selectionOverlay;
+          if (selectionOverlay == null || !selectionOverlay.toolbarIsVisible) {
+            _showToolbar();
+          }
+        }
+        return false;
+      },
+      child: tapRegion,
     );
   }
 }
@@ -2111,6 +2100,11 @@ class _DirectionallyExtendCaretSelectionAction<T extends DirectionalCaretMovemen
 ///  * [MultiSelectableSelectionContainerDelegate], for the class that provides
 ///  the main implementation details of this [SelectionContainerDelegate].
 class StaticSelectionContainerDelegate extends MultiSelectableSelectionContainerDelegate {
+  StaticSelectionContainerDelegate({this.separator});
+
+  @override
+  final Object? separator;
+
   /// The set of [Selectable]s that have received start events.
   final Set<Selectable> _hasReceivedStartEvent = <Selectable>{};
 
@@ -2390,6 +2384,8 @@ abstract class MultiSelectableSelectionContainerDelegate extends SelectionContai
 
   /// Gets the list of [Selectable]s this delegate is managing.
   List<Selectable> selectables = <Selectable>[];
+
+  bool get isSingle => selectables.length == 1;
 
   /// The number of additional pixels added to the selection handle drawable
   /// area.
@@ -2846,8 +2842,17 @@ abstract class MultiSelectableSelectionContainerDelegate extends SelectionContai
       return null;
     }
     final buffer = StringBuffer();
-    for (final selection in selections) {
-      buffer.write(selection.plainText);
+    if (separator != null) {
+      for (final (i, selection) in selections.indexed) {
+        if (i != 0) {
+          buffer.write(separator);
+        }
+        buffer.write(selection.plainText);
+      }
+    } else {
+      for (final selection in selections) {
+        buffer.write(selection.plainText);
+      }
     }
     return SelectedContent(plainText: buffer.toString());
   }
@@ -3175,6 +3180,7 @@ abstract class MultiSelectableSelectionContainerDelegate extends SelectionContai
   /// Updates the selection edges.
   @protected
   SelectionResult handleSelectionEdgeUpdate(SelectionEdgeUpdateEvent event) {
+    handleSelectionEdgeUpdateEvent(event);
     if (event.type == SelectionEventType.endEdgeUpdate) {
       return currentSelectionEndIndex == -1
           ? _initSelection(event, isEnd: true)
@@ -3183,6 +3189,10 @@ abstract class MultiSelectableSelectionContainerDelegate extends SelectionContai
     return currentSelectionStartIndex == -1
         ? _initSelection(event, isEnd: false)
         : _adjustSelection(event, isEnd: false);
+  }
+
+  void handleSelectionEdgeUpdateEvent(SelectionEdgeUpdateEvent event) {
+    event.isSingle = isSingle;
   }
 
   @override
