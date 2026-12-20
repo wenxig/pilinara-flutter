@@ -127,8 +127,12 @@ class ScrollPositionWithSingleContext extends ScrollPosition implements ScrollAc
 
   @override
   void applyUserOffset(double delta) {
-    updateUserScrollDirection(delta > 0.0 ? ScrollDirection.forward : ScrollDirection.reverse);
-    setPixels(pixels - physics.applyPhysicsToUserOffset(this, delta));
+    final newPixels = pixels - physics.applyPhysicsToUserOffset(this, delta);
+    if (newPixels != setPixels(newPixels) || _userScrollDirection == ScrollDirection.idle) {
+      updateUserScrollDirection(
+        delta > 0.0 ? ScrollDirection.forward : ScrollDirection.reverse,
+      );
+    }
   }
 
   @override

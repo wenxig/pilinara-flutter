@@ -1431,7 +1431,7 @@ class RawGestureDetector extends StatefulWidget {
 }
 
 /// State for a [RawGestureDetector].
-class RawGestureDetectorState extends State<RawGestureDetector> {
+class RawGestureDetectorState<T extends RawGestureDetector> extends State<T> {
   Map<Type, GestureRecognizer>? _recognizers = const <Type, GestureRecognizer>{};
   SemanticsGestureDelegate? _semantics;
 
@@ -1445,7 +1445,7 @@ class RawGestureDetectorState extends State<RawGestureDetector> {
 
   @protected
   @override
-  void didUpdateWidget(RawGestureDetector oldWidget) {
+  void didUpdateWidget(T oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (!(oldWidget.semantics == null && widget.semantics == null)) {
       _semantics = widget.semantics ?? _DefaultSemanticsGestureDelegate(this);
@@ -1635,6 +1635,109 @@ class RawGestureDetectorState extends State<RawGestureDetector> {
     }
     properties.add(EnumProperty<HitTestBehavior>('behavior', widget.behavior, defaultValue: null));
   }
+}
+
+class NestedRawGestureDetector extends RawGestureDetector {
+  const NestedRawGestureDetector({
+    super.key,
+    super.child,
+    super.gestures,
+    super.behavior,
+    super.excludeFromSemantics,
+    super.semantics,
+    required this.ignoring,
+  });
+
+  final ValueGetter<bool> ignoring;
+
+  @override
+  RawGestureDetectorState createState() => NestedRawGestureDetectorState();
+}
+
+class NestedRawGestureDetectorState extends RawGestureDetectorState<NestedRawGestureDetector> {
+  @override
+  Widget build(BuildContext context) {
+    Widget result = NestedListener(
+      onPointerDown: _handlePointerDown,
+      onPointerPanZoomStart: _handlePointerPanZoomStart,
+      behavior: widget.behavior ?? _defaultBehavior,
+      ignoring: widget.ignoring,
+      child: widget.child,
+    );
+    if (!widget.excludeFromSemantics) {
+      result = _GestureSemantics(
+        behavior: widget.behavior ?? _defaultBehavior,
+        assignSemantics: _updateSemanticsForRenderObject,
+        child: result,
+      );
+    }
+    return result;
+  }
+}
+
+class NestedListener extends Listener {
+  const NestedListener({
+    super.key,
+    super.onPointerDown,
+    super.onPointerMove,
+    super.onPointerUp,
+    super.onPointerHover,
+    super.onPointerCancel,
+    super.onPointerPanZoomStart,
+    super.onPointerPanZoomUpdate,
+    super.onPointerPanZoomEnd,
+    super.onPointerSignal,
+    super.behavior,
+    required this.ignoring,
+    super.child,
+  });
+
+  final ValueGetter<bool> ignoring;
+
+  @override
+  RenderPointerListener createRenderObject(BuildContext context) {
+    return _RenderPointerListener(
+      onPointerDown: onPointerDown,
+      onPointerMove: onPointerMove,
+      onPointerUp: onPointerUp,
+      onPointerHover: onPointerHover,
+      onPointerCancel: onPointerCancel,
+      onPointerPanZoomStart: onPointerPanZoomStart,
+      onPointerPanZoomUpdate: onPointerPanZoomUpdate,
+      onPointerPanZoomEnd: onPointerPanZoomEnd,
+      onPointerSignal: onPointerSignal,
+      behavior: behavior,
+      ignoring: ignoring,
+    );
+  }
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderPointerListener renderObject) {
+    super.updateRenderObject(context, renderObject);
+    renderObject.ignoring = ignoring;
+  }
+}
+
+class _RenderPointerListener extends RenderPointerListener {
+  _RenderPointerListener({
+    super.onPointerDown,
+    super.onPointerMove,
+    super.onPointerUp,
+    super.onPointerHover,
+    super.onPointerCancel,
+    super.onPointerPanZoomStart,
+    super.onPointerPanZoomUpdate,
+    super.onPointerPanZoomEnd,
+    super.onPointerSignal,
+    super.behavior,
+    required this.ignoring,
+    super.child,
+  });
+
+  ValueGetter<bool> ignoring;
+
+  @override
+  bool hitTestSelf(Offset position) => behavior == HitTestBehavior.opaque && ignoring();
 }
 
 typedef _AssignSemantics = void Function(RenderSemanticsGestureHandler);

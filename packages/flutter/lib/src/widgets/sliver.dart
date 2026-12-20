@@ -1648,6 +1648,8 @@ class SliverConstrainedCrossAxis extends StatelessWidget {
   }
 }
 
+typedef SliverZeroFlexParentDataWidget = _SliverZeroFlexParentDataWidget;
+
 class _SliverZeroFlexParentDataWidget extends ParentDataWidget<SliverPhysicalParentData> {
   const _SliverZeroFlexParentDataWidget({required Widget sliver}) : super(child: sliver);
 
@@ -1669,6 +1671,8 @@ class _SliverZeroFlexParentDataWidget extends ParentDataWidget<SliverPhysicalPar
   @override
   Type get debugTypicalAncestorWidgetClass => SliverCrossAxisGroup;
 }
+
+typedef SliverConstrainedCrossAxis_ = _SliverConstrainedCrossAxis;
 
 class _SliverConstrainedCrossAxis extends SingleChildRenderObjectWidget {
   const _SliverConstrainedCrossAxis({required this.maxExtent, required Widget sliver})

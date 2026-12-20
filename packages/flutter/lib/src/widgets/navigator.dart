@@ -5661,7 +5661,9 @@ class NavigatorState extends State<Navigator> with TickerProviderStateMixin, Res
       _debugLocked = false;
       return true;
     }());
-    _afterNavigation(entry.route);
+    if (entry.currentState == _RouteLifecycle.popping) {
+      _afterNavigation(entry.route);
+    }
   }
 
   /// Calls [pop] repeatedly until the predicate returns true.

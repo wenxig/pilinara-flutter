@@ -67,7 +67,10 @@ class NavigationDrawer extends StatelessWidget {
     this.onDestinationSelected,
     this.selectedIndex = 0,
     this.tilePadding = const EdgeInsets.symmetric(horizontal: 12.0),
+    this.flex = 1,
   });
+
+  final int flex;
 
   /// The background color of the [Material] that holds the [NavigationDrawer]'s
   /// contents.
@@ -192,6 +195,7 @@ class NavigationDrawer extends StatelessWidget {
           children: <Widget>[
             ?header,
             Expanded(
+              flex: flex,
               child: Material(
                 type: MaterialType.transparency,
                 child: ListView(children: wrappedChildren),
@@ -409,7 +413,7 @@ class _NavigationDestinationBuilder extends StatelessWidget {
       child: _NavigationDestinationSemantics(
         child: SizedBox(
           height: navigationDrawerTheme.tileHeight ?? defaults.tileHeight,
-          child: inkWell,
+          child: Material(type: MaterialType.transparency, child: inkWell),
         ),
       ),
     );

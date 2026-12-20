@@ -709,7 +709,11 @@ class LocalHistoryEntry {
   /// Creates an entry in the history of a [LocalHistoryRoute].
   ///
   /// The [impliesAppBarDismissal] defaults to true if not provided.
-  LocalHistoryEntry({this.onRemove, this.impliesAppBarDismissal = true});
+  LocalHistoryEntry({
+    this.onRemove,
+    this.impliesAppBarDismissal = true,
+    this.popGestureEnabled = false,
+  });
 
   /// Called when this entry is removed from the history of its associated [LocalHistoryRoute].
   final VoidCallback? onRemove;
@@ -721,6 +725,8 @@ class LocalHistoryEntry {
   ///
   /// Defaults to true.
   final bool impliesAppBarDismissal;
+
+  final bool popGestureEnabled;
 
   /// Remove this entry from the history of its associated [LocalHistoryRoute].
   void remove() {
@@ -949,6 +955,14 @@ mixin LocalHistoryRoute<T> on Route<T> {
   @override
   bool didPop(T? result) {
     if (_localHistory != null && _localHistory!.isNotEmpty) {
+      if (result == gesturePop) {
+        for (var e in _localHistory!) {
+          e._owner = null;
+        }
+        _localHistory!.clear();
+        _localHistory = null;
+        return super.didPop(result);
+      }
       final LocalHistoryEntry entry = _localHistory!.removeLast();
       assert(entry._owner == this);
       entry._owner = null;
@@ -970,6 +984,13 @@ mixin LocalHistoryRoute<T> on Route<T> {
   bool get willHandlePopInternally {
     return _localHistory != null && _localHistory!.isNotEmpty;
   }
+
+  bool get popGestureEnabled_ {
+    if (popDisposition == RoutePopDisposition.doNotPop) {
+      return false;
+    }
+    return _localHistory?.lastOrNull?.popGestureEnabled ?? false;
+  }
 }
 
 class _DismissModalAction extends DismissAction {
@@ -988,6 +1009,12 @@ class _DismissModalAction extends DismissAction {
     return Navigator.of(context).maybePop();
   }
 }
+
+class _GesturePop {
+  const _GesturePop();
+}
+
+const Object gesturePop = _GesturePop();
 
 enum _ModalRouteAspect {
   /// Specifies the aspect corresponding to [ModalRoute.isCurrent].
@@ -1738,6 +1765,8 @@ abstract class ModalRoute<T> extends TransitionRoute<T> with LocalHistoryRoute<T
   /// {@endtemplate}
   bool get barrierDismissible;
 
+  bool get isMenu => false;
+
   /// Whether the semantics of the modal barrier are included in the
   /// semantics tree.
   ///
@@ -2314,6 +2343,7 @@ abstract class ModalRoute<T> extends TransitionRoute<T> with LocalHistoryRoute<T
             barrierDismissible, // changedInternalState is called if barrierDismissible updates
         semanticsLabel: barrierLabel, // changedInternalState is called if barrierLabel updates
         barrierSemanticsDismissible: semanticsDismissible,
+        isMenu: isMenu,
       );
     } else {
       barrier = ModalBarrier(
@@ -2321,6 +2351,7 @@ abstract class ModalRoute<T> extends TransitionRoute<T> with LocalHistoryRoute<T
             barrierDismissible, // changedInternalState is called if barrierDismissible updates
         semanticsLabel: barrierLabel, // changedInternalState is called if barrierLabel updates
         barrierSemanticsDismissible: semanticsDismissible,
+        isMenu: isMenu,
       );
     }
 
