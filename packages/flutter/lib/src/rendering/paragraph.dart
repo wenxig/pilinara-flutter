@@ -7,6 +7,7 @@
 /// @docImport 'editable.dart';
 library;
 
+import 'dart:io' show Platform;
 import 'dart:math' as math;
 import 'dart:ui'
     as ui
@@ -389,6 +390,7 @@ class RenderParagraph extends RenderBox
   );
 
   final TextPainter _textPainter;
+  TextPainter get textPainter => _textPainter;
 
   // Currently, computing min/max intrinsic width/height will destroy state
   // inside the painter. Instead of calling _layout again to get back the correct
@@ -507,27 +509,20 @@ class RenderParagraph extends RenderBox
   }
 
   List<_SelectableFragment> _getSelectableFragments() {
-    final String plainText = text.toPlainText(includeSemanticsLabels: false);
-    final result = <_SelectableFragment>[];
-    var start = 0;
-    while (start < plainText.length) {
-      int end = plainText.indexOf(_placeholderCharacter, start);
-      if (start != end) {
-        if (end == -1) {
-          end = plainText.length;
-        }
-        result.add(
-          _SelectableFragment(
-            paragraph: this,
-            range: TextRange(start: start, end: end),
-            fullText: plainText,
-          ),
-        );
-        start = end;
-      }
-      start += 1;
+    final (String plainText, Map<int, String> placeHolder) = text.toPlainTextV2(
+      includeSemanticsLabels: false,
+    );
+    if (plainText.isEmpty) {
+      return <_SelectableFragment>[];
     }
-    return result;
+    return [
+      _SelectableFragment(
+        paragraph: this,
+        range: TextRange(start: 0, end: plainText.length),
+        fullText: plainText,
+        placeholder: placeHolder,
+      ),
+    ];
   }
 
   /// Determines whether the given [Selectable] was created by this
@@ -1528,7 +1523,7 @@ class RenderParagraph extends RenderBox
 class _SelectableFragment
     with Selectable, Diagnosticable, ChangeNotifier
     implements TextLayoutMetrics {
-  _SelectableFragment({required this.paragraph, required this.fullText, required this.range})
+  _SelectableFragment({required this.paragraph, required this.fullText, required this.range, required this.placeholder})
     : assert(range.isValid && !range.isCollapsed && range.isNormalized) {
     if (kFlutterMemoryAllocationsEnabled) {
       ChangeNotifier.maybeDispatchObjectCreation(this);
@@ -1539,6 +1534,7 @@ class _SelectableFragment
   final TextRange range;
   final RenderParagraph paragraph;
   final String fullText;
+  final Map<int,String> placeholder;
 
   TextPosition? _textSelectionStart;
   TextPosition? _textSelectionEnd;
@@ -1569,19 +1565,37 @@ class _SelectableFragment
 
     final int selectionStart = _textSelectionStart!.offset;
     final int selectionEnd = _textSelectionEnd!.offset;
+
     final bool isReversed = selectionStart > selectionEnd;
-    final Offset startOffsetInParagraphCoordinates = paragraph._getOffsetForPosition(
-      _textSelectionStart!,
-    );
-    final Offset endOffsetInParagraphCoordinates = selectionStart == selectionEnd
-        ? startOffsetInParagraphCoordinates
-        : paragraph._getOffsetForPosition(_textSelectionEnd!);
     final flipHandles = isReversed != (TextDirection.rtl == paragraph.textDirection);
     final selection = TextSelection(baseOffset: selectionStart, extentOffset: selectionEnd);
+    final List<ui.TextBox> boxes = paragraph.getBoxesForSelection(selection, boxHeightStyle: .max);
     final selectionRects = <Rect>[];
-    for (final TextBox textBox in paragraph.getBoxesForSelection(selection)) {
+    for (final textBox in boxes) {
       selectionRects.add(textBox.toRect());
     }
+
+    final Offset startOffsetInParagraphCoordinates;
+    final Offset endOffsetInParagraphCoordinates;
+    if (boxes.isEmpty) {
+      final Offset offset =
+          paragraph._textPainter.getOffsetForCaret(selection.extent, Rect.zero) +
+          Offset(0, paragraph._textPainter.getFullHeightForCaret(selection.extent, Rect.zero));
+      startOffsetInParagraphCoordinates = endOffsetInParagraphCoordinates = Offset(
+        clampDouble(offset.dx, 0, paragraph._textPainter.width),
+        clampDouble(offset.dy, 0, paragraph._textPainter.height),
+      );
+    } else {
+      startOffsetInParagraphCoordinates = Offset(
+        clampDouble(boxes.first.start, 0, paragraph._textPainter.width),
+        clampDouble(boxes.first.bottom, 0, paragraph._textPainter.height),
+      );
+      endOffsetInParagraphCoordinates = Offset(
+        clampDouble(boxes.last.end, 0, paragraph._textPainter.width),
+        clampDouble(boxes.last.bottom, 0, paragraph._textPainter.height),
+      );
+    }
+
     final selectionCollapsed = selectionStart == selectionEnd;
     final (
       TextSelectionHandleType startSelectionHandleType,
@@ -1625,12 +1639,15 @@ class _SelectableFragment
             result = _updateSelectionEdge(
               edgeUpdate.globalPosition,
               isEnd: edgeUpdate.type == SelectionEventType.endEdgeUpdate,
+              isSingle: edgeUpdate.isSingle,
+              fromDrag: edgeUpdate.fromDrag,
             );
           case TextGranularity.word:
             result = _updateSelectionEdgeByTextBoundary(
               edgeUpdate.globalPosition,
               isEnd: edgeUpdate.type == SelectionEventType.endEdgeUpdate,
               getTextBoundary: _getWordBoundaryAtPosition,
+              isSingle: edgeUpdate.isSingle,
             );
           case TextGranularity.paragraph:
             result = _updateSelectionEdgeByMultiSelectableTextBoundary(
@@ -1687,9 +1704,33 @@ class _SelectableFragment
     if (_textSelectionStart == null || _textSelectionEnd == null) {
       return null;
     }
-    final int start = math.min(_textSelectionStart!.offset, _textSelectionEnd!.offset);
+    int start = math.min(_textSelectionStart!.offset, _textSelectionEnd!.offset);
     final int end = math.max(_textSelectionStart!.offset, _textSelectionEnd!.offset);
-    return SelectedContent(plainText: fullText.substring(start, end));
+    final String selectedText;
+    if (placeholder.isEmpty) {
+      selectedText = fullText.substring(start, end);
+    } else {
+      final buffer = StringBuffer();
+      for (final e in placeholder.entries) {
+        final i = e.key;
+        if (i < start) {
+          continue;
+        }
+        if (i >= end) {
+          break;
+        }
+        if (i != start) {
+          buffer.write(fullText.substring(start, i));
+        }
+        buffer.write(e.value);
+        start = i + 1;
+      }
+      if (start != end) {
+        buffer.write(fullText.substring(start, end));
+      }
+      selectedText = buffer.toString();
+    }
+    return SelectedContent(plainText: selectedText);
   }
 
   @override
@@ -1909,6 +1950,7 @@ class _SelectableFragment
     Offset globalPosition, {
     required bool isEnd,
     required _TextBoundaryAtPosition getTextBoundary,
+    bool isSingle = false,
   }) {
     // When the start/end edges are swapped, i.e. the start is after the end, and
     // the scrollable synthesizes an event for the opposite edge, this will potentially
@@ -1934,6 +1976,7 @@ class _SelectableFragment
       _rect,
       localPosition,
       direction: paragraph.textDirection,
+      isSingle: isSingle,
     );
 
     final TextPosition position = paragraph.getPositionForOffset(adjustedOffset);
@@ -1988,7 +2031,7 @@ class _SelectableFragment
     return SelectionUtils.getResultBasedOnRect(_rect, localPosition);
   }
 
-  SelectionResult _updateSelectionEdge(Offset globalPosition, {required bool isEnd}) {
+  SelectionResult _updateSelectionEdge(Offset globalPosition, {required bool isEnd, bool isSingle = false, bool fromDrag = false}) {
     _setSelectionPosition(null, isEnd: isEnd);
     final Matrix4 transform = paragraph.getTransformTo(null);
     transform.invert();
@@ -2007,11 +2050,30 @@ class _SelectableFragment
       _rect,
       localPosition,
       direction: paragraph.textDirection,
+      isSingle: isSingle,
     );
 
-    final TextPosition position = _clampTextPosition(
-      paragraph.getPositionForOffset(adjustedOffset),
-    );
+    TextPosition position = _clampTextPosition(paragraph.getPositionForOffset(adjustedOffset));
+    // if (rawText != null) {
+    //   position = _clampTextPosition(
+    //     adjustedOffset.dx * 2 > _rect.left + _rect.right
+    //         ? TextPosition(offset: range.end)
+    //         : TextPosition(offset: range.start),
+    //   );
+    // } else {
+    //   position = _clampTextPosition(paragraph.getPositionForOffset(adjustedOffset));
+    // }
+    if (fromDrag && isSingle && !Platform.isIOS) {
+      if (isEnd) {
+        if (position.offset <= _textSelectionStart!.offset) {
+          position = TextPosition(offset: _textSelectionStart!.offset + 1);
+        }
+      } else {
+        if (position.offset >= _textSelectionEnd!.offset) {
+          position = TextPosition(offset: _textSelectionEnd!.offset - 1);
+        }
+      }
+    }
     _setSelectionPosition(position, isEnd: isEnd);
     if (position.offset == range.end) {
       return SelectionResult.next;
@@ -3650,8 +3712,25 @@ class _SelectableFragment
       final selectionPaint = Paint()
         ..style = PaintingStyle.fill
         ..color = paragraph.selectionColor!;
-      for (final TextBox textBox in paragraph.getBoxesForSelection(selection)) {
-        context.canvas.drawRect(textBox.toRect().shift(offset), selectionPaint);
+
+      final List<ui.TextBox> boxes = paragraph.getBoxesForSelection(
+        selection,
+        boxHeightStyle: ui.BoxHeightStyle.max,
+        boxWidthStyle: ui.BoxWidthStyle.tight,
+      );
+      ui.TextBox? mergedBox;
+      for (final textBox in boxes) {
+        if (mergedBox == null) {
+          mergedBox = textBox;
+        } else if (mergedBox.top != textBox.top) {
+          context.canvas.drawRect(Rect.fromLTRB(mergedBox.left, mergedBox.top, paragraph.size.width, mergedBox.bottom).shift(offset), selectionPaint);
+          mergedBox = textBox;
+        } else {
+          mergedBox = TextBox.fromLTRBD(mergedBox.left, mergedBox.top, textBox.right, mergedBox.bottom, mergedBox.direction);
+        }
+      }
+      if (mergedBox != null) {
+        context.canvas.drawRect(mergedBox.toRect().shift(offset), selectionPaint);
       }
     }
   }

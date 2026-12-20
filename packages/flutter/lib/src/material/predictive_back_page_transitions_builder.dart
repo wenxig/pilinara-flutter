@@ -489,7 +489,13 @@ class _PredictiveBackSharedElementPageTransitionState
     if (widget.animation != oldWidget.animation) {
       _updateCurvedAnimations();
     }
-    if (widget.phase != oldWidget.phase && widget.phase == _PredictiveBackPhase.commit) {
+    // This widget can stay mounted across gestures when its route was rebuilt
+    // while another route's back gesture was in progress (popGestureInProgress
+    // is navigator-wide), leaving _positionAnimation computed from a null back
+    // event. Recompute it when the swipe edge of a real gesture arrives.
+    if ((widget.phase != oldWidget.phase && widget.phase == _PredictiveBackPhase.commit) ||
+        (widget.currentBackEvent != null &&
+            widget.currentBackEvent?.swipeEdge != oldWidget.currentBackEvent?.swipeEdge)) {
       _updateAnimations(MediaQuery.sizeOf(context));
     }
   }

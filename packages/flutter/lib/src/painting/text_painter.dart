@@ -772,6 +772,7 @@ class TextPainter {
   bool _debugNeedsRelayout = true;
   // The result of the most recent `layout` call.
   _TextPainterLayoutCacheWithOffset? _layoutCache;
+  _TextPainterLayoutCacheWithOffset? get layoutCache => _layoutCache;
 
   // Whether _layoutCache contains outdated paint information and needs to be
   // updated before painting.

@@ -127,6 +127,7 @@ class ModalBarrier extends StatelessWidget {
     super.key,
     this.color,
     this.dismissible = true,
+    this.isMenu = false,
     this.onDismiss,
     this.semanticsLabel,
     this.barrierSemanticsDismissible = true,
@@ -154,6 +155,8 @@ class ModalBarrier extends StatelessWidget {
   ///  * [ModalRoute.barrierDismissible], which controls this property for the
   ///    [ModalBarrier] built by [ModalRoute] pages.
   final bool dismissible;
+
+  final bool isMenu;
 
   /// {@template flutter.widgets.ModalBarrier.onDismiss}
   /// Called when the barrier is being dismissed.
@@ -260,7 +263,11 @@ class ModalBarrier extends StatelessWidget {
     return BlockSemantics(
       child: ExcludeSemantics(
         excluding: excluding,
-        child: _ModalBarrierGestureDetector(onDismiss: handleDismiss, child: barrier),
+        child: _ModalBarrierGestureDetector(
+          onAnyTapUp: isMenu ? null : handleDismiss,
+          onAnyTapDown: isMenu ? handleDismiss : null,
+          child: barrier,
+        ),
       ),
     );
   }
@@ -288,6 +295,7 @@ class AnimatedModalBarrier extends AnimatedWidget {
     super.key,
     required Animation<Color?> color,
     this.dismissible = true,
+    this.isMenu = false,
     this.semanticsLabel,
     this.barrierSemanticsDismissible,
     this.onDismiss,
@@ -310,6 +318,8 @@ class AnimatedModalBarrier extends AnimatedWidget {
   ///  * [ModalRoute.barrierDismissible], which controls this property for the
   ///    [AnimatedModalBarrier] built by [ModalRoute] pages.
   final bool dismissible;
+
+  final bool isMenu;
 
   /// Semantics label used for the barrier if it is [dismissible].
   ///
@@ -355,6 +365,7 @@ class AnimatedModalBarrier extends AnimatedWidget {
       onDismiss: onDismiss,
       clipDetailsNotifier: clipDetailsNotifier,
       semanticsOnTapHint: semanticsOnTapHint,
+      isMenu: isMenu,
     );
   }
 }
@@ -368,10 +379,12 @@ class _AnyTapGestureRecognizer extends BaseTapGestureRecognizer {
 
   VoidCallback? onAnyTapUp;
 
+  VoidCallback? onAnyTapDown;
+
   @protected
   @override
   bool isPointerAllowed(PointerDownEvent event) {
-    if (onAnyTapUp == null) {
+    if (onAnyTapUp == null && onAnyTapDown == null) {
       return false;
     }
     return super.isPointerAllowed(event);
@@ -380,7 +393,9 @@ class _AnyTapGestureRecognizer extends BaseTapGestureRecognizer {
   @protected
   @override
   void handleTapDown({PointerDownEvent? down}) {
-    // Do nothing.
+    if (onAnyTapDown != null) {
+      invokeCallback('onAnyTapDown', onAnyTapDown!);
+    }
   }
 
   @protected
@@ -397,28 +412,41 @@ class _AnyTapGestureRecognizer extends BaseTapGestureRecognizer {
     // Do nothing.
   }
 
+  // @override
+  // void handleEvent(PointerEvent event) {
+  //   assert(state != GestureRecognizerState.ready);
+  //   if (state == GestureRecognizerState.possible && event.pointer == primaryPointer) {
+  //     handlePrimaryPointer(event);
+  //   }
+  //   stopTrackingIfPointerNoLongerDown(event);
+  // }
+
   @override
   String get debugDescription => 'any tap';
 }
 
 class _AnyTapGestureRecognizerFactory extends GestureRecognizerFactory<_AnyTapGestureRecognizer> {
-  const _AnyTapGestureRecognizerFactory({this.onAnyTapUp});
+  const _AnyTapGestureRecognizerFactory({this.onAnyTapUp, this.onAnyTapDown});
 
   final VoidCallback? onAnyTapUp;
+
+  final VoidCallback? onAnyTapDown;
 
   @override
   _AnyTapGestureRecognizer constructor() => _AnyTapGestureRecognizer();
 
   @override
   void initializer(_AnyTapGestureRecognizer instance) {
-    instance.onAnyTapUp = onAnyTapUp;
+    instance
+      ..onAnyTapUp = onAnyTapUp
+      ..onAnyTapDown = onAnyTapDown;
   }
 }
 
 // A GestureDetector used by ModalBarrier. It only has one callback,
 // [onAnyTapDown], which recognizes tap down unconditionally.
 class _ModalBarrierGestureDetector extends StatelessWidget {
-  const _ModalBarrierGestureDetector({required this.child, required this.onDismiss});
+  const _ModalBarrierGestureDetector({required this.child, this.onAnyTapUp, this.onAnyTapDown});
 
   /// The widget below this widget in the tree.
   /// See [RawGestureDetector.child].
@@ -426,12 +454,17 @@ class _ModalBarrierGestureDetector extends StatelessWidget {
 
   /// Immediately called when an event that should dismiss the modal barrier
   /// has happened.
-  final VoidCallback onDismiss;
+  final VoidCallback? onAnyTapUp;
+
+  final VoidCallback? onAnyTapDown;
 
   @override
   Widget build(BuildContext context) {
     final gestures = <Type, GestureRecognizerFactory>{
-      _AnyTapGestureRecognizer: _AnyTapGestureRecognizerFactory(onAnyTapUp: onDismiss),
+      _AnyTapGestureRecognizer: _AnyTapGestureRecognizerFactory(
+        onAnyTapUp: onAnyTapUp,
+        onAnyTapDown: onAnyTapDown,
+      ),
     };
 
     return RawGestureDetector(gestures: gestures, behavior: HitTestBehavior.opaque, child: child);

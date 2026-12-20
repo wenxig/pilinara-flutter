@@ -436,7 +436,7 @@ abstract class WidgetStateMouseCursor extends MouseCursor
     if (states.contains(WidgetState.disabled)) {
       return SystemMouseCursors.basic;
     }
-    return kIsWeb ? SystemMouseCursors.click : SystemMouseCursors.basic;
+    return SystemMouseCursors.click;
   }
 
   /// A mouse cursor for widgets related to text, which resolves differently

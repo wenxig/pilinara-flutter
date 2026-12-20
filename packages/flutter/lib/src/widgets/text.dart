@@ -1009,6 +1009,9 @@ class _SelectableTextContainerDelegate extends StaticSelectionContainerDelegate 
   RenderParagraph get paragraph => _textKey.currentContext!.findRenderObject()! as RenderParagraph;
 
   @override
+  void handleSelectionEdgeUpdateEvent(SelectionEdgeUpdateEvent event) {}
+
+  @override
   SelectionResult handleSelectParagraph(SelectParagraphSelectionEvent event) {
     final SelectionResult result = _handleSelectParagraph(event);
     super.didReceiveSelectionBoundaryEvents();
@@ -1441,6 +1444,9 @@ typedef _SelectionInfo = ({int contentLength, SelectedContentRange? range});
 // must also be updated.
 // TODO(Renzo-Olivares): Remove after investigating a solution for overriding all
 // styles for children in an [InlineSpan] tree, see: https://github.com/flutter/flutter/issues/177952.
+
+typedef OverridingTextStyleTextSpanUtils = _OverridingTextStyleTextSpanUtils;
+
 class _OverridingTextStyleTextSpanUtils {
   static TextSpan applyTextSpacingOverrides({
     double? lineHeightScaleFactor,

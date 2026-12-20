@@ -6,6 +6,8 @@
 /// @docImport 'package:flutter/material.dart';
 library;
 
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart';
 import 'package:vector_math/vector_math_64.dart';
 
@@ -114,6 +116,8 @@ abstract class SelectionHandler implements ValueListenable<SelectionGeometry> {
 
   /// The length of the content in this object.
   int get contentLength;
+
+  Object? get separator;
 }
 
 /// This class stores the range information of the selection under a [Selectable]
@@ -236,6 +240,8 @@ class SelectedContent with Diagnosticable {
 /// See also:
 ///  * [SelectableRegion], which provides an overview of selection system.
 mixin Selectable implements SelectionHandler {
+  Object? get separator => null;
+
   /// {@macro flutter.rendering.RenderObject.getTransformTo}
   Matrix4 getTransformTo(RenderObject? ancestor);
 
@@ -356,10 +362,19 @@ abstract final class SelectionUtils {
     Rect targetRect,
     Offset point, {
     TextDirection direction = TextDirection.ltr,
+    bool isSingle = false,
   }) {
     if (targetRect.contains(point)) {
       return point;
     }
+
+    if (isSingle || (point.dy >= targetRect.top && point.dy <= targetRect.bottom)) {
+      return Offset(
+        math.min(point.dx, targetRect.right),
+        math.min(point.dy, targetRect.bottom - .1),
+      );
+    }
+
     if (point.dy <= targetRect.top ||
         point.dy <= targetRect.bottom && point.dx <= targetRect.left) {
       // Area 1
@@ -520,9 +535,10 @@ class SelectionEdgeUpdateEvent extends SelectionEvent {
   ///
   /// The [granularity] contains the granularity which the selection edge should move by.
   /// This value defaults to [TextGranularity.character].
-  const SelectionEdgeUpdateEvent.forStart({
+  SelectionEdgeUpdateEvent.forStart({
     required this.globalPosition,
     TextGranularity? granularity,
+    this.fromDrag = false,
   }) : granularity = granularity ?? TextGranularity.character,
        super._(SelectionEventType.startEdgeUpdate);
 
@@ -532,9 +548,10 @@ class SelectionEdgeUpdateEvent extends SelectionEvent {
   ///
   /// The [granularity] contains the granularity which the selection edge should move by.
   /// This value defaults to [TextGranularity.character].
-  const SelectionEdgeUpdateEvent.forEnd({
+  SelectionEdgeUpdateEvent.forEnd({
     required this.globalPosition,
     TextGranularity? granularity,
+    this.fromDrag = false,
   }) : granularity = granularity ?? TextGranularity.character,
        super._(SelectionEventType.endEdgeUpdate);
 
@@ -547,6 +564,10 @@ class SelectionEdgeUpdateEvent extends SelectionEvent {
   ///
   /// Defaults to [TextGranularity.character].
   final TextGranularity granularity;
+
+  bool isSingle = false;
+
+  final bool fromDrag;
 }
 
 /// Extends the start or end of the selection by a given [TextGranularity].

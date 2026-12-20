@@ -256,8 +256,11 @@ class BottomSheet extends StatefulWidget {
   }
 }
 
+typedef BottomSheetState = _BottomSheetState;
+
 class _BottomSheetState extends State<BottomSheet> {
   final GlobalKey _childKey = GlobalKey(debugLabel: 'BottomSheet child');
+  GlobalKey get childKey => _childKey;
 
   double get _childHeight {
     final renderBox = _childKey.currentContext!.findRenderObject()! as RenderBox;
@@ -268,14 +271,14 @@ class _BottomSheetState extends State<BottomSheet> {
 
   Set<WidgetState> dragHandleStates = <WidgetState>{};
 
-  void _handleDragStart(DragStartDetails details) {
+  void handleDragStart(DragStartDetails details) {
     setState(() {
       dragHandleStates.add(WidgetState.dragged);
     });
     widget.onDragStart?.call(details);
   }
 
-  void _handleDragUpdate(DragUpdateDetails details) {
+  void handleDragUpdate(DragUpdateDetails details) {
     assert(
       (widget.enableDrag || (widget.showDragHandle ?? false)) && widget.animationController != null,
       "'BottomSheet.animationController' cannot be null when 'BottomSheet.enableDrag' or 'BottomSheet.showDragHandle' is true. "
@@ -287,7 +290,7 @@ class _BottomSheetState extends State<BottomSheet> {
     widget.animationController!.value -= details.primaryDelta! / _childHeight;
   }
 
-  void _handleDragEnd(DragEndDetails details) {
+  void handleDragEnd(DragEndDetails details) {
     assert(
       (widget.enableDrag || (widget.showDragHandle ?? false)) && widget.animationController != null,
       "'BottomSheet.animationController' cannot be null when 'BottomSheet.enableDrag' or 'BottomSheet.showDragHandle' is true. "
@@ -378,9 +381,9 @@ class _BottomSheetState extends State<BottomSheet> {
       // no need to add it.
       if (!widget.enableDrag) {
         dragHandle = _BottomSheetGestureDetector(
-          onVerticalDragStart: _handleDragStart,
-          onVerticalDragUpdate: _handleDragUpdate,
-          onVerticalDragEnd: _handleDragEnd,
+          onVerticalDragStart: handleDragStart,
+          onVerticalDragUpdate: handleDragUpdate,
+          onVerticalDragEnd: handleDragEnd,
           child: dragHandle,
         );
       }
@@ -422,9 +425,9 @@ class _BottomSheetState extends State<BottomSheet> {
     return !widget.enableDrag
         ? bottomSheet
         : _BottomSheetGestureDetector(
-            onVerticalDragStart: _handleDragStart,
-            onVerticalDragUpdate: _handleDragUpdate,
-            onVerticalDragEnd: _handleDragEnd,
+            onVerticalDragStart: handleDragStart,
+            onVerticalDragUpdate: handleDragUpdate,
+            onVerticalDragEnd: handleDragEnd,
             child: bottomSheet,
           );
   }
@@ -1460,6 +1463,7 @@ class _BottomSheetGestureDetector extends StatelessWidget {
                   ..onStart = onVerticalDragStart
                   ..onUpdate = onVerticalDragUpdate
                   ..onEnd = onVerticalDragEnd
+                  ..gestureSettings = MediaQuery.maybeGestureSettingsOf(context)
                   ..onlyAcceptDragOnThreshold = true;
               },
             ),
@@ -1468,6 +1472,8 @@ class _BottomSheetGestureDetector extends StatelessWidget {
     );
   }
 }
+
+typedef BottomSheetDefaultsM3 = _BottomSheetDefaultsM3;
 
 // BEGIN GENERATED TOKEN PROPERTIES - BottomSheet
 

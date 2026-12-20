@@ -45,6 +45,7 @@ abstract class PlaceholderSpan extends InlineSpan {
     this.alignment = ui.PlaceholderAlignment.bottom,
     this.baseline,
     super.style,
+    this.rawText,
   });
 
   /// The unicode character to represent a placeholder.
@@ -61,6 +62,8 @@ abstract class PlaceholderSpan extends InlineSpan {
   /// This is ignored when using other alignment modes.
   final TextBaseline? baseline;
 
+  final String? rawText;
+
   /// [PlaceholderSpan]s are flattened to a `0xFFFC` object replacement character in the
   /// plain text representation when `includePlaceholders` is true.
   @override
@@ -70,6 +73,21 @@ abstract class PlaceholderSpan extends InlineSpan {
     bool includePlaceholders = true,
   }) {
     if (includePlaceholders) {
+      buffer.writeCharCode(placeholderCodeUnit);
+    }
+  }
+
+  @override
+  void computeToPlainTextV2(
+    StringBuffer buffer,
+    Map<int, String> map, {
+    bool includeSemanticsLabels = true,
+    bool includePlaceholders = true,
+  }) {
+    if (includePlaceholders) {
+      if (rawText != null) {
+        map[buffer.length] = rawText!;
+      }
       buffer.writeCharCode(placeholderCodeUnit);
     }
   }

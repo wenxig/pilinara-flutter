@@ -314,12 +314,15 @@ class DraggableScrollableSheet extends StatefulWidget {
     this.snapAnimationDuration,
     this.controller,
     this.shouldCloseOnMinExtent = true,
+    this.initialScrollOffset = 0.0,
     required this.builder,
   }) : assert(minChildSize >= 0.0),
        assert(maxChildSize <= 1.0),
        assert(minChildSize <= initialChildSize),
        assert(initialChildSize <= maxChildSize),
        assert(snapAnimationDuration == null || snapAnimationDuration > Duration.zero);
+
+  final double initialScrollOffset;
 
   /// The initial fractional value of the parent container's height to use when
   /// displaying the widget.
@@ -647,9 +650,15 @@ class _DraggableSheetExtent {
   }
 }
 
+typedef DraggableScrollableSheetState = _DraggableScrollableSheetState;
+
 class _DraggableScrollableSheetState extends State<DraggableScrollableSheet> {
   late _DraggableScrollableSheetScrollController _scrollController;
+  set scrollController(_DraggableScrollableSheetScrollController controller) {
+    _scrollController = controller;
+  }
   late _DraggableSheetExtent _extent;
+  _DraggableSheetExtent get extent => _extent;
 
   @override
   void initState() {
@@ -663,8 +672,15 @@ class _DraggableScrollableSheetState extends State<DraggableScrollableSheet> {
       initialSize: widget.initialChildSize,
       shouldCloseOnMinExtent: widget.shouldCloseOnMinExtent,
     );
-    _scrollController = _DraggableScrollableSheetScrollController(extent: _extent);
+    initScrollController();
     widget.controller?._attach(_scrollController);
+  }
+
+  void initScrollController() {
+    _scrollController = _DraggableScrollableSheetScrollController(
+      extent: _extent,
+      initialScrollOffset: widget.initialScrollOffset,
+    );
   }
 
   List<double> _impliedSnapSizes() {
@@ -802,8 +818,11 @@ class _DraggableScrollableSheetState extends State<DraggableScrollableSheet> {
 ///  * [PrimaryScrollController], which can be used to establish a
 ///    [_DraggableScrollableSheetScrollController] as the primary controller for
 ///    descendants.
+
+typedef DraggableScrollableSheetScrollController = _DraggableScrollableSheetScrollController;
+
 class _DraggableScrollableSheetScrollController extends ScrollController {
-  _DraggableScrollableSheetScrollController({required this.extent});
+  _DraggableScrollableSheetScrollController({required this.extent, super.initialScrollOffset});
 
   _DraggableSheetExtent extent;
   VoidCallback? onPositionDetached;
@@ -819,6 +838,7 @@ class _DraggableScrollableSheetScrollController extends ScrollController {
       context: context,
       oldPosition: oldPosition,
       getExtent: () => extent,
+      initialPixels: initialScrollOffset,
     );
   }
 
@@ -864,12 +884,16 @@ class _DraggableScrollableSheetScrollController extends ScrollController {
 /// See also:
 ///
 ///  * [_DraggableScrollableSheetScrollController], which uses this as its [ScrollPosition].
+
+typedef DraggableScrollableSheetScrollPosition = _DraggableScrollableSheetScrollPosition;
+
 class _DraggableScrollableSheetScrollPosition extends ScrollPositionWithSingleContext {
   _DraggableScrollableSheetScrollPosition({
     required super.physics,
     required super.context,
     super.oldPosition,
     required this.getExtent,
+    super.initialPixels,
   });
 
   VoidCallback? _dragCancelCallback;

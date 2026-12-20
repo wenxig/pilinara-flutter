@@ -45,6 +45,8 @@ import 'viewport.dart';
 
 export 'package:flutter/physics.dart' show Tolerance;
 
+const _nestedOuterDebugLabel = 'outer';
+
 // Examples can assume:
 // late BuildContext context;
 
@@ -133,7 +135,10 @@ class Scrollable extends StatefulWidget {
     this.scrollBehavior,
     this.clipBehavior = Clip.hardEdge,
     this.hitTestBehavior = HitTestBehavior.opaque,
+    this.horizontalDragGestureRecognizer = HorizontalDragGestureRecognizer.new,
   }) : assert(semanticChildCount == null || semanticChildCount >= 0);
+
+  final ValueGetter<HorizontalDragGestureRecognizer> horizontalDragGestureRecognizer;
 
   /// {@template flutter.widgets.Scrollable.axisDirection}
   /// The direction in which this widget scrolls.
@@ -768,6 +773,7 @@ class ScrollableState extends State<Scrollable>
   Map<Type, GestureRecognizerFactory> _gestureRecognizers =
       const <Type, GestureRecognizerFactory>{};
   bool _shouldIgnorePointer = false;
+  bool get shouldIgnorePointer => _shouldIgnorePointer;
 
   bool? _lastCanDrag;
   Axis? _lastAxisDirection;
@@ -788,11 +794,13 @@ class ScrollableState extends State<Scrollable>
       switch (widget.axis) {
         case Axis.vertical:
           _gestureRecognizers = <Type, GestureRecognizerFactory>{
-            VerticalDragGestureRecognizer:
-                GestureRecognizerFactoryWithHandlers<VerticalDragGestureRecognizer>(
-                  () => VerticalDragGestureRecognizer(supportedDevices: _configuration.dragDevices),
-                  (VerticalDragGestureRecognizer instance) {
+            _VerticalDragGestureRecognizer:
+                GestureRecognizerFactoryWithHandlers<_VerticalDragGestureRecognizer>(
+                  () =>
+                      _VerticalDragGestureRecognizer(supportedDevices: _configuration.dragDevices),
+                  (_VerticalDragGestureRecognizer instance) {
                     instance
+                      ..isDyAllowed = _isDyAllowed
                       ..onDown = _handleDragDown
                       ..onStart = _handleDragStart
                       ..onUpdate = _handleDragUpdate
@@ -813,8 +821,7 @@ class ScrollableState extends State<Scrollable>
           _gestureRecognizers = <Type, GestureRecognizerFactory>{
             HorizontalDragGestureRecognizer:
                 GestureRecognizerFactoryWithHandlers<HorizontalDragGestureRecognizer>(
-                  () =>
-                      HorizontalDragGestureRecognizer(supportedDevices: _configuration.dragDevices),
+                  widget.horizontalDragGestureRecognizer,
                   (HorizontalDragGestureRecognizer instance) {
                     instance
                       ..onDown = _handleDragDown
@@ -860,6 +867,10 @@ class ScrollableState extends State<Scrollable>
 
   Drag? _drag;
   ScrollHoldController? _hold;
+
+  bool _isDyAllowed(double dy) {
+    return position.viewportDimension - dy > 30;
+  }
 
   void _handleDragDown(DragDownDetails details) {
     assert(_drag == null);
@@ -1022,26 +1033,37 @@ class ScrollableState extends State<Scrollable>
     //
     // Since notificationContext is pointing to _gestureDetectorKey.context, _ScrollableScope
     // must be placed above the widget using it: RawGestureDetector
-    Widget result = _ScrollableScope(
+    Widget result = Semantics(
+      explicitChildNodes: !widget.excludeFromSemantics,
+      child: IgnorePointer(
+        key: _ignorePointerKey,
+        ignoring: _shouldIgnorePointer,
+        child: widget.viewportBuilder(context, position),
+      ),
+    );
+    if (_effectiveScrollController.debugLabel == _nestedOuterDebugLabel) {
+      result = NestedRawGestureDetector(
+        key: _gestureDetectorKey,
+        gestures: _gestureRecognizers,
+        behavior: widget.hitTestBehavior,
+        excludeFromSemantics: widget.excludeFromSemantics,
+        ignoring: () => _shouldIgnorePointer,
+        child: result,
+      );
+    } else {
+      result = RawGestureDetector(
+        key: _gestureDetectorKey,
+        gestures: _gestureRecognizers,
+        behavior: widget.hitTestBehavior,
+        excludeFromSemantics: widget.excludeFromSemantics,
+        child: result,
+      );
+    }
+
+    result = _ScrollableScope(
       scrollable: this,
       position: position,
-      child: Listener(
-        onPointerSignal: _receivedPointerSignal,
-        child: RawGestureDetector(
-          key: _gestureDetectorKey,
-          gestures: _gestureRecognizers,
-          behavior: widget.hitTestBehavior,
-          excludeFromSemantics: widget.excludeFromSemantics,
-          child: Semantics(
-            explicitChildNodes: !widget.excludeFromSemantics,
-            child: IgnorePointer(
-              key: _ignorePointerKey,
-              ignoring: _shouldIgnorePointer,
-              child: widget.viewportBuilder(context, position),
-            ),
-          ),
-        ),
-      ),
+      child: Listener(onPointerSignal: _receivedPointerSignal, child: result),
     );
 
     if (!widget.excludeFromSemantics) {
@@ -1178,6 +1200,9 @@ class _ScrollableSelectionContainerDelegate extends MultiSelectableSelectionCont
     _position.addListener(_scheduleLayoutChange);
   }
 
+  @override
+  Object separator = '\n';
+
   // Pointer drag is a single point, it should not have a size.
   static const double _kDefaultDragTargetSize = 0;
 
@@ -1277,6 +1302,7 @@ class _ScrollableSelectionContainerDelegate extends MultiSelectableSelectionCont
       event = SelectionEdgeUpdateEvent.forEnd(
         globalPosition: endOffset,
         granularity: event.granularity,
+        fromDrag: event.fromDrag,
       );
     } else {
       _currentDragStartRelatedToOrigin = _inferPositionRelatedToOrigin(event.globalPosition);
@@ -1287,6 +1313,7 @@ class _ScrollableSelectionContainerDelegate extends MultiSelectableSelectionCont
       event = SelectionEdgeUpdateEvent.forStart(
         globalPosition: startOffset,
         granularity: event.granularity,
+        fromDrag: event.fromDrag,
       );
     }
     final SelectionResult result = super.handleSelectionEdgeUpdate(event);
@@ -2555,5 +2582,41 @@ class _HorizontalInnerDimensionState extends ScrollableState {
     // Skip building a scrollbar here, the dual scrollbar is added in
     // TwoDimensionalScrollableState.
     return _configuration.buildOverscrollIndicator(context, child, details);
+  }
+}
+
+typedef IsDyAllowed = bool Function(double dy);
+
+class _VerticalDragGestureRecognizer extends VerticalDragGestureRecognizer {
+  _VerticalDragGestureRecognizer({
+    super.debugOwner,
+    super.supportedDevices,
+    super.allowedButtonsFilter,
+  });
+
+  IsDyAllowed? isDyAllowed;
+
+  bool _isDyAllowed = true;
+
+  @override
+  bool isPointerAllowed(PointerEvent event) {
+    _isDyAllowed = isDyAllowed?.call(event.localPosition.dy) ?? true;
+    return super.isPointerAllowed(event);
+  }
+
+  @override
+  T? invokeCallback<T>(
+    String name,
+    RecognizerCallback<T> callback, {
+    String Function()? debugReport,
+  }) {
+    if (!_isDyAllowed) return null;
+    return super.invokeCallback(name, callback, debugReport: debugReport);
+  }
+
+  @override
+  void dispose() {
+    isDyAllowed = null;
+    super.dispose();
   }
 }
