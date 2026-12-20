@@ -1,0 +1,29 @@
+{
+  "framework-common": {
+    "sha": "1bd86c7b57020448cd23ab52c4f5c8868a9d952a",
+    "base": "7ba05ddf9b7af365a5d690bd7c42718d74a17a75",
+    "path": "packages/flutter",
+    "repo": "wenxig/pilinara-flutter",
+    "upstream": "flutter/flutter",
+    "track": "stable",
+    "package": "flutter"
+  },
+  "framework-android": {
+    "sha": "759baf8e8d28a319b2a5d6d665dba24733f3dae9",
+    "base": "7ba05ddf9b7af365a5d690bd7c42718d74a17a75",
+    "path": "packages/flutter",
+    "repo": "wenxig/pilinara-flutter",
+    "upstream": "flutter/flutter",
+    "track": "stable",
+    "package": "flutter"
+  },
+  "framework-ios": {
+    "sha": "176292766ca47eb9ecc77e582edf459bc874ec91",
+    "base": "7ba05ddf9b7af365a5d690bd7c42718d74a17a75",
+    "path": "packages/flutter",
+    "repo": "wenxig/pilinara-flutter",
+    "upstream": "flutter/flutter",
+    "track": "stable",
+    "package": "flutter"
+  }
+}
